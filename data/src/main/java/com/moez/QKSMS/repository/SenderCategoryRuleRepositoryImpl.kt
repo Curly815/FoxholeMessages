@@ -62,4 +62,13 @@ class SenderCategoryRuleRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun removeRulesForCategory(category: String) {
+        Realm.getDefaultInstance().use { realm ->
+            realm.executeTransaction {
+                realm.where(SenderCategoryRule::class.java).equalTo("category", category).findAll()
+                    .deleteAllFromRealm()
+            }
+        }
+    }
+
 }

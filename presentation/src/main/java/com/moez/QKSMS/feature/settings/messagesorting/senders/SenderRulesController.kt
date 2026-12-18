@@ -30,6 +30,8 @@ import dev.octoshrimpy.quik.common.base.QkController
 import dev.octoshrimpy.quik.databinding.SenderRulesControllerBinding
 import dev.octoshrimpy.quik.injection.appComponent
 import dev.octoshrimpy.quik.model.SenderCategoryRule
+import dev.octoshrimpy.quik.util.CustomTabs
+import dev.octoshrimpy.quik.util.Preferences
 import io.reactivex.Observable
 import io.reactivex.subjects.PublishSubject
 import io.reactivex.subjects.Subject
@@ -41,6 +43,7 @@ class SenderRulesController :
 
     @Inject override lateinit var presenter: SenderRulesPresenter
     @Inject lateinit var context: Context
+    @Inject lateinit var prefs: Preferences
 
     private val adapter = SenderRulesAdapter()
     private val categorySelectedSubject: Subject<String> = PublishSubject.create()
@@ -75,6 +78,7 @@ class SenderRulesController :
     }
 
     override fun render(state: SenderRulesState) {
+        adapter.customTabNames = CustomTabs.parse(prefs.customTabs.get()).associate { it.id to it.name }
         adapter.updateData(state.rules)
     }
 
@@ -83,13 +87,16 @@ class SenderRulesController :
     override fun categorySelected(): Observable<String> = categorySelectedSubject
 
     override fun showEditDialog(rule: SenderCategoryRule) {
-        val checkedIndex = categories.indexOfFirst { it.name == rule.category }.coerceAtLeast(0)
-        val labels: Array<CharSequence> = categoryLabels.map { context.getString(it) as CharSequence }.toTypedArray()
+        val customTabs = CustomTabs.parse(prefs.customTabs.get())
+        val values = categories.map { it.name } + customTabs.map { it.id }
+        val checkedIndex = values.indexOf(rule.category).coerceAtLeast(0)
+        val labels: Array<CharSequence> =
+            (categoryLabels.map { context.getString(it) } + customTabs.map { it.name }).toTypedArray()
 
         AlertDialog.Builder(activity!!)
             .setTitle(rule.address)
             .setSingleChoiceItems(labels, checkedIndex, DialogInterface.OnClickListener { dialog, which ->
-                categorySelectedSubject.onNext(categories[which].name)
+                categorySelectedSubject.onNext(values[which])
                 dialog.dismiss()
             })
             .setNegativeButton(R.string.button_cancel) { _, _ -> }

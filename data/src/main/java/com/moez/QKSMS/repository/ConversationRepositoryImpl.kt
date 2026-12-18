@@ -538,6 +538,17 @@ class ConversationRepositoryImpl @Inject constructor(
             }
         }
 
+    override fun clearCategoryOverride(category: String) =
+        Realm.getDefaultInstance().use { realm ->
+            val conversations = realm.where(Conversation::class.java)
+                .equalTo("categoryOverride", category)
+                .findAll()
+
+            realm.executeTransaction {
+                conversations.forEach { conversation -> conversation.categoryOverride = null }
+            }
+        }
+
     /**
      * Returns a [Conversation] from the system SMS ContentProvider, based on the [threadId]
      *

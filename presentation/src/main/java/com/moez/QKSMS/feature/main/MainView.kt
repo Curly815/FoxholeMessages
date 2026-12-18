@@ -40,6 +40,7 @@ interface MainView : QkView<MainState> {
     val confirmDeleteIntent: Observable<List<Long>>
     val confirmArchiveIntent: Observable<List<Long>>
     val moveToIntent: Observable<String>
+    val deleteCustomTabIntent: Observable<String>
     val renameConversationIntent: Observable<String>
     val swipeConversationIntent: Observable<Pair<Long, Int>>
     val changelogMoreIntent: Observable<*>
