@@ -101,4 +101,7 @@ interface ConversationRepository {
 
     fun updateCategoryOverride(threadIds: Collection<Long>, category: String?)
 
+    /** Un-sorts every conversation manually moved to [category] (used when a custom tab is deleted) */
+    fun clearCategoryOverride(category: String)
+
 }

@@ -270,4 +270,14 @@ class Preferences @Inject constructor(
      * name rather than the Tab type itself since Tab lives in the presentation module.
      */
     fun tabTitle(tabName: String): Preference<String> = rxPrefs.getString("tabTitle_$tabName", "")
+
+    /**
+     * User-created inbox tabs, serialized by [CustomTabs] (id and URL-encoded name pairs).
+     * Kept in a preference rather than Realm so no schema bump is needed and rolling back to an
+     * earlier build stays possible.
+     */
+    val customTabs = rxPrefs.getString("customTabs", "")
+
+    /** Comma-separated tab ids in the user's chosen order; empty means the default order */
+    val tabOrder = rxPrefs.getString("tabOrder", "")
 }

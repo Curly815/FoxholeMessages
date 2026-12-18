@@ -35,9 +35,7 @@ import dev.octoshrimpy.quik.databinding.ConversationsTabPageBinding
  * than conversations - so it carries no selection or swipe behaviour, which is why the two page
  * kinds are modelled separately rather than forced through one adapter type.
  */
-class ConversationsPagerAdapter(
-    private val pages: List<TabPage>
-) : RecyclerView.Adapter<ConversationsPagerAdapter.PageViewHolder>() {
+class ConversationsPagerAdapter : RecyclerView.Adapter<ConversationsPagerAdapter.PageViewHolder>() {
 
     sealed class TabPage {
 
@@ -62,7 +60,17 @@ class ConversationsPagerAdapter(
         }
     }
 
-    class PageViewHolder(val binding: ConversationsTabPageBinding) : RecyclerView.ViewHolder(binding.root)
+    class PageViewHolder(val binding: ConversationsTabPageBinding) : RecyclerView.ViewHolder(binding.root) {
+        var touchHelper: ItemTouchHelper? = null
+    }
+
+    private var pages: List<TabPage> = emptyList()
+
+    /** Tabs can be added and deleted at runtime, so the page list is replaceable */
+    fun setPages(newPages: List<TabPage>) {
+        pages = newPages.toList()
+        notifyDataSetChanged()
+    }
 
     override fun getItemCount(): Int = pages.size
 
@@ -81,12 +89,20 @@ class ConversationsPagerAdapter(
         when (page) {
             is TabPage.Conversations -> {
                 page.touchCallback.adapter = page.conversationsAdapter
-                ItemTouchHelper(page.touchCallback).attachToRecyclerView(holder.binding.recyclerView)
+                // Rebinding (after tabs change) must not stack a second helper on the same list,
+                // or every swipe would be handled twice
+                holder.touchHelper?.attachToRecyclerView(null)
+                holder.touchHelper = ItemTouchHelper(page.touchCallback).also {
+                    it.attachToRecyclerView(holder.binding.recyclerView)
+                }
             }
 
             // The shared empty view talks about conversations, which is wrong for a message list
-            is TabPage.Starred ->
+            is TabPage.Starred -> {
+                holder.touchHelper?.attachToRecyclerView(null)
+                holder.touchHelper = null
                 holder.binding.empty.setText(R.string.tab_starred_empty)
+            }
         }
     }
 }

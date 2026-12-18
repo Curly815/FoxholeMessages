@@ -54,6 +54,7 @@ import dev.octoshrimpy.quik.repository.MessageRepository
 import dev.octoshrimpy.quik.repository.ScheduledMessageRepository
 import dev.octoshrimpy.quik.repository.SenderCategoryRuleRepository
 import dev.octoshrimpy.quik.repository.SyncRepository
+import dev.octoshrimpy.quik.util.CustomTabs
 import dev.octoshrimpy.quik.util.Preferences
 import io.reactivex.Observable
 import io.reactivex.android.schedulers.AndroidSchedulers
@@ -99,9 +100,9 @@ class MainViewModel @Inject constructor(
 ) : QkViewModel<MainView, MainState>(
     MainState(
         page = Inbox(data = conversationRepo.getConversations(prefs.unreadAtTop.get())),
-        tabData = buildTabData(conversationRepo, prefs.unreadAtTop.get()),
+        tabData = buildTabData(conversationRepo, prefs),
         starredMessages = messageRepo.getStarredMessages(),
-        tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo)
+        tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo, prefs)
     )
 ) {
     companion object {
@@ -211,9 +212,9 @@ class MainViewModel @Inject constructor(
                     newState {
                         copy(
                             page = Inbox(data = conversationRepo.getConversations(prefs.unreadAtTop.get())),
-                            tabData = buildTabData(conversationRepo, prefs.unreadAtTop.get()),
+                            tabData = buildTabData(conversationRepo, prefs),
                             starredMessages = messageRepo.getStarredMessages(),
-                            tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo)
+                            tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo, prefs)
                         )
                     }
                 else if (state.page is Archived)
@@ -620,6 +621,34 @@ class MainViewModel @Inject constructor(
                 }
             }
 
+        // Deleting a custom tab: conversations moved there and sender rules pointing at it would
+        // otherwise match no tab at all (their category belongs to nothing), so un-sort them
+        // first - they fall back to wherever their messages classify - and only then drop the tab
+        view.deleteCustomTabIntent
+            .observeOn(Schedulers.io())
+            .autoDisposable(view.scope())
+            .subscribe { tabId ->
+                conversationRepo.clearCategoryOverride(tabId)
+                senderCategoryRuleRepo.removeRulesForCategory(tabId)
+                val remaining = CustomTabs.remove(CustomTabs.parse(prefs.customTabs.get()), tabId)
+                prefs.customTabs.set(CustomTabs.serialize(remaining))
+            }
+
+        // Tabs added/deleted: rebuild the per-tab queries and badge counts for the new tab list.
+        // (Renames also land here, which is harmless - the queries are keyed by id, not name.)
+        prefs.customTabs.asObservable()
+            .skip(1)
+            .observeOn(Schedulers.io())
+            .autoDisposable(view.scope())
+            .subscribe {
+                newState {
+                    copy(
+                        tabData = buildTabData(conversationRepo, prefs),
+                        tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo, prefs)
+                    )
+                }
+            }
+
         view.swipeConversationIntent
                 .autoDisposable(view.scope())
                 .subscribe { (threadId, direction) ->
@@ -697,7 +726,7 @@ class MainViewModel @Inject constructor(
             }
             .observeOn(Schedulers.io())
             .subscribe {
-                newState { copy(tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo)) }
+                newState { copy(tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo, prefs)) }
             }
 
         // Refresh tab contents/unread counts on resume too, as a fallback in case data changed
@@ -709,9 +738,9 @@ class MainViewModel @Inject constructor(
             .subscribe {
                 newState {
                     copy(
-                        tabData = buildTabData(conversationRepo, prefs.unreadAtTop.get()),
+                        tabData = buildTabData(conversationRepo, prefs),
                         starredMessages = messageRepo.getStarredMessages(),
-                        tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo)
+                        tabUnreadCounts = buildTabUnreadCounts(conversationRepo, messageRepo, prefs)
                     )
                 }
             }
@@ -722,18 +751,19 @@ class MainViewModel @Inject constructor(
 // Message sorting: conversations are bucketed into tabs by category, rather than through the
 // MainPage sealed class, since tabs coexist with whichever page is showing. Starred is excluded
 // here - it lists messages, not conversations, and is carried separately in MainState.
-private fun buildTabData(conversationRepo: ConversationRepository, unreadAtTop: Boolean): Map<Tab, RealmResults<Conversation>?> =
-    Tab.values()
+private fun buildTabData(conversationRepo: ConversationRepository, prefs: Preferences): Map<Tab, RealmResults<Conversation>?> =
+    Tab.all(prefs.customTabs.get(), prefs.tabOrder.get())
         .filter { tab -> tab.category != null }
         .associateWith { tab ->
-            conversationRepo.getConversationsByCategory(unreadAtTop, requireNotNull(tab.category))
+            conversationRepo.getConversationsByCategory(prefs.unreadAtTop.get(), requireNotNull(tab.category))
         }
 
 private fun buildTabUnreadCounts(
     conversationRepo: ConversationRepository,
-    messageRepo: MessageRepository
+    messageRepo: MessageRepository,
+    prefs: Preferences
 ): Map<Tab, Long> =
-    Tab.values().associateWith { tab ->
+    Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()).associateWith { tab ->
         if (tab == Tab.STARRED) messageRepo.getUnreadStarredCount()
         else conversationRepo.getUnreadCountByCategory(requireNotNull(tab.category))
     }

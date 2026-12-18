@@ -29,6 +29,9 @@ import io.reactivex.subjects.Subject
 
 class SenderRulesAdapter : QkRealmAdapter<SenderCategoryRule, QkBindingViewHolder<SenderRuleListItemBinding>>() {
 
+    /** Display names of custom tabs by id, so rules pointing at one don't show a raw id */
+    var customTabNames: Map<String, String> = emptyMap()
+
     val editRule: Subject<SenderCategoryRule> = PublishSubject.create()
     val removeRule: Subject<SenderCategoryRule> = PublishSubject.create()
 
@@ -49,7 +52,7 @@ class SenderRulesAdapter : QkRealmAdapter<SenderCategoryRule, QkBindingViewHolde
     override fun onBindViewHolder(holder: QkBindingViewHolder<SenderRuleListItemBinding>, position: Int) {
         val item = getItem(position)!!
         holder.binding.address.text = item.address
-        holder.binding.category.text = item.category
+        holder.binding.category.text = customTabNames[item.category] ?: item.category
     }
 
 }

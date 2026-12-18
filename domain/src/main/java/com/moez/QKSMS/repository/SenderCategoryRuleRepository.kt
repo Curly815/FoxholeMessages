@@ -31,4 +31,7 @@ interface SenderCategoryRuleRepository {
 
     fun removeRule(id: Long)
 
+    /** Removes every rule that sorts into [category] (used when a custom tab is deleted) */
+    fun removeRulesForCategory(category: String)
+
 }

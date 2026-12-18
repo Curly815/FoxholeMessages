@@ -30,6 +30,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.ActionBarDrawerToggle
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.view.GravityCompat
@@ -57,7 +58,6 @@ import dev.octoshrimpy.quik.common.util.extensions.setBackgroundTint
 import dev.octoshrimpy.quik.common.util.extensions.setTint
 import dev.octoshrimpy.quik.common.util.extensions.setVisible
 import dev.octoshrimpy.quik.common.widget.TextInputDialog
-import dev.octoshrimpy.quik.classifier.Category
 import dev.octoshrimpy.quik.feature.blocking.BlockingDialog
 import dev.octoshrimpy.quik.databinding.MainActivityBinding
 import dev.octoshrimpy.quik.databinding.MainPermissionHintBinding
@@ -71,7 +71,9 @@ import dev.octoshrimpy.quik.feature.conversations.Tab
 import dev.octoshrimpy.quik.manager.ChangelogManager
 import dev.octoshrimpy.quik.repository.SyncRepository
 import io.reactivex.Observable
+import dev.octoshrimpy.quik.util.CustomTabs
 import io.reactivex.disposables.CompositeDisposable
+import io.reactivex.subjects.BehaviorSubject
 import io.reactivex.subjects.PublishSubject
 import io.reactivex.subjects.Subject
 import javax.inject.Inject
@@ -123,16 +125,18 @@ class MainActivity : QkThemedActivity(), MainView {
 //    override val plusBannerIntent by lazy { plusBanner.clicks() }
     override val dismissRatingIntent by lazy { binding.drawer.rateDismiss.clicks() }
     override val rateIntent by lazy { binding.drawer.rateOkay.clicks() }
-    override val conversationsSelectedIntent by lazy {
-        Observable.merge(allConversationsAdapters.map { it.selectionChanges })
-    }
+    // Tabs can now come and go at runtime, so selection/swipe events from every adapter are
+    // funnelled through these subjects instead of merging a fixed list once. The selection one
+    // replays its latest value, like the adapters' own BehaviorSubjects it stands in for.
+    private val selectionSubject = BehaviorSubject.createDefault(emptyList<Long>())
+    private val swipeSubject = PublishSubject.create<Pair<Long, Int>>()
+    override val conversationsSelectedIntent: Observable<List<Long>> get() = selectionSubject
     override val confirmDeleteIntent: Subject<List<Long>> = PublishSubject.create()
     override val confirmArchiveIntent: Subject<List<Long>> = PublishSubject.create()
     override val renameConversationIntent: Subject<String> = PublishSubject.create()
     override val moveToIntent: Subject<String> = PublishSubject.create()
-    override val swipeConversationIntent by lazy {
-        Observable.merge(listOf(itemTouchCallback.swipes) + conversationTabPages.map { it.touchCallback.swipes })
-    }
+    override val deleteCustomTabIntent: Subject<String> = PublishSubject.create()
+    override val swipeConversationIntent: Observable<Pair<Long, Int>> get() = swipeSubject
     override val changelogMoreIntent by lazy { changelogDialog.moreClicks }
     override val undoArchiveIntent: Subject<Unit> = PublishSubject.create()
     override val snackbarButtonIntent: Subject<Unit> = PublishSubject.create()
@@ -141,24 +145,54 @@ class MainActivity : QkThemedActivity(), MainView {
     // recyclerView above, which remains in use for Archived/Search. Each category tab gets its
     // own adapter/touch callback so selection and swipe state stay independent per tab; Starred
     // is a message list rather than a conversation list, so it has neither.
-    private val tabPages by lazy {
-        Tab.values().map { tab ->
-            when (tab) {
-                // Starred lists the starred messages themselves rather than the conversations
-                // holding them, so it gets its own adapter and no swipe/selection behaviour.
-                Tab.STARRED -> ConversationsPagerAdapter.TabPage.Starred(tab, starredMessagesAdapter)
-                else -> ConversationsPagerAdapter.TabPage.Conversations(
-                    tab, conversationsAdapterProvider.get(), itemTouchCallbackProvider.get()
-                )
-            }
+    private val tabPages = mutableListOf<ConversationsPagerAdapter.TabPage>()
+    private val pageSubscriptions = mutableMapOf<String, CompositeDisposable>()
+    private val conversationTabPages: List<ConversationsPagerAdapter.TabPage.Conversations>
+        get() = tabPages.filterIsInstance<ConversationsPagerAdapter.TabPage.Conversations>()
+    private val conversationsPagerAdapter by lazy { ConversationsPagerAdapter() }
+    private val allConversationsAdapters: List<ConversationsAdapter>
+        get() = listOf(conversationsAdapter) + conversationTabPages.map { it.conversationsAdapter }
+    private var tabMediator: TabLayoutMediator? = null
+
+    private fun createTabPage(tab: Tab): ConversationsPagerAdapter.TabPage =
+        // Starred lists the starred messages themselves rather than the conversations
+        // holding them, so it gets its own adapter and no swipe/selection behaviour.
+        if (tab == Tab.STARRED) ConversationsPagerAdapter.TabPage.Starred(tab, starredMessagesAdapter)
+        else ConversationsPagerAdapter.TabPage.Conversations(
+            tab, conversationsAdapterProvider.get(), itemTouchCallbackProvider.get()
+        ).also { page ->
+            // skip(1): the adapter's selection subject replays its initial empty value, which
+            // would otherwise wipe out a selection made in another tab
+            pageSubscriptions[tab.id] = CompositeDisposable(
+                page.conversationsAdapter.selectionChanges.skip(1).subscribe(selectionSubject::onNext),
+                page.touchCallback.swipes.subscribe(swipeSubject::onNext)
+            )
         }
+
+    /** Makes the pager/strip match [tabs], keeping the pages (and their selection) of tabs that remain */
+    private fun applyTabs(tabs: List<Tab>) {
+        val existing = tabPages.associateBy { it.tab }
+        val updated = tabs.map { tab -> existing[tab] ?: createTabPage(tab) }
+        existing.filterKeys { it !in tabs }.keys.forEach { pageSubscriptions.remove(it.id)?.dispose() }
+
+        val addedTab = tabs.size > tabPages.size
+        val selectedId = tabPages.getOrNull(binding.tabPager.currentItem)?.tab?.id
+        tabPages.clear()
+        tabPages.addAll(updated)
+        conversationsPagerAdapter.setPages(updated)
+        buildTabStrip()
+
+        if (addedTab) binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
+        else if (selectedId != null && tabPages.any { it.tab.id == selectedId })
+            // Reordering moves tabs around; stay on the one the user was looking at
+            binding.tabPager.setCurrentItem(tabPages.indexOfFirst { it.tab.id == selectedId }, false)
+        else if (binding.tabPager.currentItem > tabPages.lastIndex)
+            binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
     }
-    private val conversationTabPages by lazy {
-        tabPages.filterIsInstance<ConversationsPagerAdapter.TabPage.Conversations>()
-    }
-    private val conversationsPagerAdapter by lazy { ConversationsPagerAdapter(tabPages) }
-    private val allConversationsAdapters by lazy {
-        listOf(conversationsAdapter) + conversationTabPages.map { it.conversationsAdapter }
+
+    private fun refreshTabsIfChanged() {
+        val tabs = Tab.all(prefs.customTabs.get(), prefs.tabOrder.get())
+        if (tabs.map { it.id } != tabPages.map { it.tab.id }) applyTabs(tabs)
     }
 
     private val viewModel by lazy {
@@ -208,8 +242,13 @@ class MainActivity : QkThemedActivity(), MainView {
         itemTouchCallback.adapter = conversationsAdapter
         conversationsAdapter.autoScrollToStart(binding.recyclerView)
 
+        conversationsAdapter.selectionChanges.autoDisposable(scope()).subscribe(selectionSubject::onNext)
+        itemTouchCallback.swipes.autoDisposable(scope()).subscribe(swipeSubject::onNext)
+
         binding.tabPager.adapter = conversationsPagerAdapter
-        buildTabStrip()
+        applyTabs(Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()))
+        binding.addTab.setTint(resolveThemeColor(android.R.attr.textColorSecondary))
+        binding.addTab.clicks().autoDisposable(scope()).subscribe { showAddTabDialog() }
 
         // Don't allow clicks to pass through the drawer layout
         binding.drawer.root.clicks().autoDisposable(scope()).subscribe()
@@ -254,30 +293,101 @@ class MainActivity : QkThemedActivity(), MainView {
     private var lastTabUnreadCounts: Map<Tab, Long> = emptyMap()
 
     private fun tabDisplayName(tab: Tab): String =
-        prefs.tabTitle(tab.name).get().takeIf { it.isNotBlank() } ?: getString(tab.titleRes)
+        tab.customName
+            ?: prefs.tabTitle(tab.name).get().takeIf { it.isNotBlank() }
+            ?: getString(requireNotNull(tab.titleRes))
 
     private fun buildTabStrip() {
-        TabLayoutMediator(binding.tabStrip, binding.tabPager) { tab, position ->
+        // Attaching again without detaching would leave the old mediator populating the same
+        // strip alongside the new one
+        tabMediator?.detach()
+        tabMediator = TabLayoutMediator(binding.tabStrip, binding.tabPager) { tab, position ->
             tab.text = tabDisplayName(tabPages[position].tab)
-        }.attach()
+        }.also { it.attach() }
 
         // TabLayout has no per-tab long-click API, so reach into its tab views directly to
         // let the user rename a tab by long-pressing it.
         val tabViews = binding.tabStrip.getChildAt(0) as? ViewGroup
         tabPages.forEachIndexed { index, page ->
             tabViews?.getChildAt(index)?.setOnLongClickListener {
-                showRenameTabDialog(page.tab)
+                showTabMenu(page.tab)
                 true
             }
         }
+        updateTabBadges(lastTabUnreadCounts)
+    }
+
+    private fun customTabList() = CustomTabs.parse(prefs.customTabs.get())
+
+    private fun showAddTabDialog() {
+        if (customTabList().size >= CustomTabs.MAX_TABS) {
+            Toast.makeText(this, getString(R.string.tab_limit_reached, CustomTabs.MAX_TABS), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        TextInputDialog(this, getString(R.string.tab_rename_hint)) { name ->
+            val tabs = customTabList()
+            val updated = CustomTabs.add(tabs, CustomTabs.newId(), name)
+            if (updated != tabs) {
+                prefs.customTabs.set(CustomTabs.serialize(updated))
+                refreshTabsIfChanged()
+            }
+        }.show()
+    }
+
+    private fun showTabMenu(tab: Tab) {
+        val index = tabPages.indexOfFirst { it.tab == tab }
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += getString(R.string.tab_menu_rename) to { showRenameTabDialog(tab) }
+        if (index > 0) actions += getString(R.string.tab_menu_move_left) to { moveTab(index, index - 1) }
+        if (index in 0 until tabPages.lastIndex)
+            actions += getString(R.string.tab_menu_move_right) to { moveTab(index, index + 1) }
+        if (tab.isCustom) actions += getString(R.string.tab_menu_delete) to { showDeleteTabDialog(tab) }
+
+        AlertDialog.Builder(this)
+            .setTitle(tabDisplayName(tab))
+            .setItems(actions.map { it.first as CharSequence }.toTypedArray()) { _, which -> actions[which].second() }
+            .show()
+    }
+
+    private fun moveTab(from: Int, to: Int) {
+        val ids = tabPages.map { it.tab.id }.toMutableList()
+        ids.add(to, ids.removeAt(from))
+        prefs.tabOrder.set(ids.joinToString(","))
+        refreshTabsIfChanged()
     }
 
     private fun showRenameTabDialog(tab: Tab) {
+        if (tab.isCustom) {
+            // Here the dialog's Delete button (which reports an empty name) deletes the tab
+            TextInputDialog(this, getString(R.string.tab_rename_hint)) { newName ->
+                if (newName.isBlank()) {
+                    showDeleteTabDialog(tab)
+                } else {
+                    prefs.customTabs.set(CustomTabs.serialize(CustomTabs.rename(customTabList(), tab.id, newName)))
+                    // The page's Tab identity is the id, so only the label needs refreshing
+                    applyTabs(Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()))
+                }
+            }
+                .setText(tabDisplayName(tab))
+                .show()
+            return
+        }
+
         TextInputDialog(this, getString(R.string.tab_rename_hint)) { newName ->
             prefs.tabTitle(tab.name).set(newName.trim())
             updateTabBadges(lastTabUnreadCounts)
         }
             .setText(tabDisplayName(tab))
+            .show()
+    }
+
+    private fun showDeleteTabDialog(tab: Tab) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.tab_delete_title)
+            .setMessage(getString(R.string.tab_delete_message, tabDisplayName(tab)))
+            .setPositiveButton(R.string.button_delete) { _, _ -> deleteCustomTabIntent.onNext(tab.id) }
+            .setNegativeButton(R.string.button_cancel, null)
             .show()
     }
 
@@ -376,7 +486,9 @@ class MainActivity : QkThemedActivity(), MainView {
             is Inbox -> {
                 showBackButton(state.page.selected > 0)
                 title = getString(R.string.main_title_selected, state.page.selected)
+                refreshTabsIfChanged()
                 binding.tabStrip.isVisible = true
+                binding.addTab.isVisible = state.page.selected == 0
                 binding.tabPager.isVisible = true
                 binding.recyclerView.isVisible = false
                 binding.empty.isVisible = false
@@ -395,6 +507,7 @@ class MainActivity : QkThemedActivity(), MainView {
             is Searching -> {
                 showBackButton(true)
                 binding.tabStrip.isVisible = false
+                binding.addTab.isVisible = false
                 binding.tabPager.isVisible = false
                 binding.recyclerView.isVisible = true
                 if (binding.recyclerView.adapter !== searchAdapter) binding.recyclerView.adapter = searchAdapter
@@ -410,6 +523,7 @@ class MainActivity : QkThemedActivity(), MainView {
                     false -> getString(R.string.title_archived)
                 }
                 binding.tabStrip.isVisible = false
+                binding.addTab.isVisible = false
                 binding.tabPager.isVisible = false
                 binding.recyclerView.isVisible = true
                 if (binding.recyclerView.adapter !== conversationsAdapter)
@@ -580,16 +694,15 @@ class MainActivity : QkThemedActivity(), MainView {
     }
 
     override fun showMoveToDialog(conversations: List<Long>) {
-        val categories = listOf(Category.PERSONAL, Category.TRANSACTIONAL, Category.PROMOTIONAL)
-        val labels: Array<CharSequence> = arrayOf(
-            getString(R.string.message_sorting_category_personal),
-            getString(R.string.message_sorting_category_transactional),
-            getString(R.string.message_sorting_category_promotional)
-        )
+        // The three sortable built-in tabs (shown under their current names), then custom tabs.
+        // Starred is a message flag rather than a category, so it isn't a destination.
+        val destinations = listOf(Tab.PERSONAL, Tab.TRANSACTIONS, Tab.PROMOTIONS) +
+                Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()).filter { it.isCustom }
+        val labels: Array<CharSequence> = destinations.map { tabDisplayName(it) as CharSequence }.toTypedArray()
 
         AlertDialog.Builder(this)
             .setTitle(R.string.main_menu_move_to)
-            .setItems(labels) { _, which -> moveToIntent.onNext(categories[which].name) }
+            .setItems(labels) { _, which -> moveToIntent.onNext(requireNotNull(destinations[which].category)) }
             .setNegativeButton(R.string.button_cancel, null)
             .show()
     }
