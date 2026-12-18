@@ -847,7 +847,7 @@ inline under each item as they're completed.
    interactor mirror `purgeTrash()`/`PurgeTrash` minus the age filter
    (deletes every message with a non-null `deletedAt`, not just ones
    past the 30-day cutoff).
-4. **Custom inbox tabs.** Let the user create, rename, delete, and
+4. **Custom inbox tabs. (Done in v2.5.0 — see "Custom inbox tabs (v2.5.0)" below.)** Let the user create, rename, delete, and
    reorder tabs, instead of the fixed Personal/Transactions/
    Promotions/Starred set. Requested UX: a "+" at the end of the tab
    strip to add a new (user-named) tab; long-press an existing tab for
@@ -1046,7 +1046,7 @@ draft can be discarded.
 ## v2.x — Play Store release, obfuscation, and the traps found along the way
 
 The app is live on Google Play as of the 2.x line. Current shipped
-version is **`versionCode 2263` / `versionName '2.4.2'`**. (2.3.1 was
+version is **`versionCode 2264` / `versionName '2.5.0'`**. (2.3.1 was
 split across two versionCodes: the public GitHub release `v2.3.1`
 carries 2259, and 2260 is the same tree with `minSdk` raised, built as a
 draft for Play — see the minSdk note under Play Console notes.)
@@ -1488,6 +1488,39 @@ in `master`. To build a PR before merging, push its head as a branch
 (`git fetch origin pull/N/head:name`) and dispatch `build-on-pull.yml` on it;
 that debug APK installs alongside the Play build.
 
+### Custom inbox tabs (v2.5.0)
+
+Device-verified. Roadmap item 4, finally built.
+
+- **No Realm change.** Custom tabs live in the `customTabs` preference,
+  serialized by `domain/.../util/CustomTabs.kt` as `id:urlEncodedName`
+  entries (no JSON library, so nothing for R8/Moshi to break; garbage parses
+  to nothing). Order is the `tabOrder` preference (comma-separated ids; tabs
+  missing from it keep their default spot after listed ones). Neither is in
+  backups. Caps: 10 tabs, 30-char names.
+- `Tab` is now a class, not an enum, with equality by `id`. Built-in ids are
+  the old enum names, so existing `tabTitle_<id>` rename prefs still work. A
+  custom tab's `category` is its own id (`CUSTOM_<uuid>`), which is what gets
+  stored in `Conversation.categoryOverride` and `SenderCategoryRule.category`
+  - the existing "Move to..." mechanism, just with arbitrary strings.
+- **Deleting a custom tab must un-sort first**: `clearCategoryOverride` and
+  `removeRulesForCategory` run before the tab is dropped from prefs, else
+  conversations with that override match no tab at all (PERSONAL's catch-all
+  only covers an *empty* override).
+- Pages are dynamic: `MainActivity.applyTabs` reuses pages for surviving tabs.
+  Selection and swipes are bridged through `selectionSubject`
+  (BehaviorSubject) / `swipeSubject` because the old fixed `Observable.merge`
+  can't grow; new adapters' replayed initial selection is `skip(1)`ed so it
+  can't wipe a selection made in another tab. `ConversationsPagerAdapter`
+  must detach its old `ItemTouchHelper` on rebind or swipes fire twice.
+- UI: a + button pinned to the far right of the strip (not directly after
+  Starred); long-press a tab for Rename / Move left / Move right / Delete
+  (Delete custom-only). Reordering is a menu, not drag-and-drop (dragging
+  inside TabLayout is unreliable).
+- Limits: custom tabs have no per-tab notification settings (default on); a
+  rule pointing at a custom id makes `MessageCategorizer` return UNCLASSIFIED
+  for new mail (the thread override still wins for placement).
+
 ### Known gaps / open items
 
 - **Android Auto**: two texts appeared in the car but never in the app's
@@ -1506,8 +1539,6 @@ that debug APK installs alongside the Play build.
 - **Predictive back** is opted out via
   `enableOnBackInvokedCallback="false"`; a real migration to
   `OnBackPressedCallback` is still owed eventually.
-- **Custom inbox tabs** (roadmap item 4 above) remains deliberately
-  deferred.
 - **`IllegalArgumentException: You must call this method on a background
   thread`** fires repeatedly from the shortcut-creation path
   (`ShortcutManagerImpl`, via an RxJava main-thread scheduler — almost
