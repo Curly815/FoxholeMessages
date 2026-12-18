@@ -175,14 +175,18 @@ class MainActivity : QkThemedActivity(), MainView {
         val updated = tabs.map { tab -> existing[tab] ?: createTabPage(tab) }
         existing.filterKeys { it !in tabs }.keys.forEach { pageSubscriptions.remove(it.id)?.dispose() }
 
-        val addedTab = tabs.size > tabPages.size
+        // Only a real addition jumps to the new tab; the first call (app launch) starts empty and
+        // must leave the pager on its first tab, Personal
+        val firstLoad = tabPages.isEmpty()
+        val addedTab = !firstLoad && tabs.size > tabPages.size
         val selectedId = tabPages.getOrNull(binding.tabPager.currentItem)?.tab?.id
         tabPages.clear()
         tabPages.addAll(updated)
         conversationsPagerAdapter.setPages(updated)
         buildTabStrip()
 
-        if (addedTab) binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
+        if (firstLoad) binding.tabPager.setCurrentItem(tabPages.indexOfFirst { it.tab == Tab.PERSONAL }.coerceAtLeast(0), false)
+        else if (addedTab) binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
         else if (selectedId != null && tabPages.any { it.tab.id == selectedId })
             // Reordering moves tabs around; stay on the one the user was looking at
             binding.tabPager.setCurrentItem(tabPages.indexOfFirst { it.tab.id == selectedId }, false)
