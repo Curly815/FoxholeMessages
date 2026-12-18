@@ -176,18 +176,22 @@ class MainActivity : QkThemedActivity(), MainView {
         existing.filterKeys { it !in tabs }.keys.forEach { pageSubscriptions.remove(it.id)?.dispose() }
 
         val addedTab = tabs.size > tabPages.size
+        val selectedId = tabPages.getOrNull(binding.tabPager.currentItem)?.tab?.id
         tabPages.clear()
         tabPages.addAll(updated)
         conversationsPagerAdapter.setPages(updated)
         buildTabStrip()
 
         if (addedTab) binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
+        else if (selectedId != null && tabPages.any { it.tab.id == selectedId })
+            // Reordering moves tabs around; stay on the one the user was looking at
+            binding.tabPager.setCurrentItem(tabPages.indexOfFirst { it.tab.id == selectedId }, false)
         else if (binding.tabPager.currentItem > tabPages.lastIndex)
             binding.tabPager.setCurrentItem(tabPages.lastIndex, false)
     }
 
     private fun refreshTabsIfChanged() {
-        val tabs = Tab.all(prefs.customTabs.get())
+        val tabs = Tab.all(prefs.customTabs.get(), prefs.tabOrder.get())
         if (tabs.map { it.id } != tabPages.map { it.tab.id }) applyTabs(tabs)
     }
 
@@ -242,7 +246,7 @@ class MainActivity : QkThemedActivity(), MainView {
         itemTouchCallback.swipes.autoDisposable(scope()).subscribe(swipeSubject::onNext)
 
         binding.tabPager.adapter = conversationsPagerAdapter
-        applyTabs(Tab.all(prefs.customTabs.get()))
+        applyTabs(Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()))
         binding.addTab.setTint(resolveThemeColor(android.R.attr.textColorSecondary))
         binding.addTab.clicks().autoDisposable(scope()).subscribe { showAddTabDialog() }
 
@@ -306,7 +310,7 @@ class MainActivity : QkThemedActivity(), MainView {
         val tabViews = binding.tabStrip.getChildAt(0) as? ViewGroup
         tabPages.forEachIndexed { index, page ->
             tabViews?.getChildAt(index)?.setOnLongClickListener {
-                showRenameTabDialog(page.tab)
+                showTabMenu(page.tab)
                 true
             }
         }
@@ -331,6 +335,28 @@ class MainActivity : QkThemedActivity(), MainView {
         }.show()
     }
 
+    private fun showTabMenu(tab: Tab) {
+        val index = tabPages.indexOfFirst { it.tab == tab }
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += getString(R.string.tab_menu_rename) to { showRenameTabDialog(tab) }
+        if (index > 0) actions += getString(R.string.tab_menu_move_left) to { moveTab(index, index - 1) }
+        if (index in 0 until tabPages.lastIndex)
+            actions += getString(R.string.tab_menu_move_right) to { moveTab(index, index + 1) }
+        if (tab.isCustom) actions += getString(R.string.tab_menu_delete) to { showDeleteTabDialog(tab) }
+
+        AlertDialog.Builder(this)
+            .setTitle(tabDisplayName(tab))
+            .setItems(actions.map { it.first as CharSequence }.toTypedArray()) { _, which -> actions[which].second() }
+            .show()
+    }
+
+    private fun moveTab(from: Int, to: Int) {
+        val ids = tabPages.map { it.tab.id }.toMutableList()
+        ids.add(to, ids.removeAt(from))
+        prefs.tabOrder.set(ids.joinToString(","))
+        refreshTabsIfChanged()
+    }
+
     private fun showRenameTabDialog(tab: Tab) {
         if (tab.isCustom) {
             // Here the dialog's Delete button (which reports an empty name) deletes the tab
@@ -340,7 +366,7 @@ class MainActivity : QkThemedActivity(), MainView {
                 } else {
                     prefs.customTabs.set(CustomTabs.serialize(CustomTabs.rename(customTabList(), tab.id, newName)))
                     // The page's Tab identity is the id, so only the label needs refreshing
-                    applyTabs(Tab.all(prefs.customTabs.get()))
+                    applyTabs(Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()))
                 }
             }
                 .setText(tabDisplayName(tab))
@@ -671,7 +697,7 @@ class MainActivity : QkThemedActivity(), MainView {
         // The three sortable built-in tabs (shown under their current names), then custom tabs.
         // Starred is a message flag rather than a category, so it isn't a destination.
         val destinations = listOf(Tab.PERSONAL, Tab.TRANSACTIONS, Tab.PROMOTIONS) +
-                Tab.all(prefs.customTabs.get()).filter { it.isCustom }
+                Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()).filter { it.isCustom }
         val labels: Array<CharSequence> = destinations.map { tabDisplayName(it) as CharSequence }.toTypedArray()
 
         AlertDialog.Builder(this)

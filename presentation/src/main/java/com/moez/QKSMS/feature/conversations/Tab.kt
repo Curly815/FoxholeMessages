@@ -54,8 +54,13 @@ class Tab private constructor(
 
         val builtIns = listOf(PERSONAL, TRANSACTIONS, PROMOTIONS, STARRED)
 
-        /** Built-in tabs followed by the user's custom tabs (after Starred), in creation order */
-        fun all(serializedCustomTabs: String): List<Tab> =
-            builtIns + CustomTabs.parse(serializedCustomTabs).map { Tab(it.id, it.id, null, it.name) }
+        /** Built-in tabs then custom tabs by default, rearranged by the user's saved order */
+        fun all(serializedCustomTabs: String, serializedOrder: String = ""): List<Tab> {
+            val tabs = builtIns + CustomTabs.parse(serializedCustomTabs).map { Tab(it.id, it.id, null, it.name) }
+            // Tabs missing from the saved order (e.g. just created) keep their default spot
+            // after the ones that are listed
+            val order = serializedOrder.split(',').filter { it.isNotBlank() }
+            return tabs.sortedBy { tab -> order.indexOf(tab.id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+        }
     }
 }

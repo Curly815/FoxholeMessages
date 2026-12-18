@@ -358,6 +358,10 @@
     <string name="tab_starred">Starred</string>
     <string name="tab_starred_empty">Messages you star will appear here</string>
     <string name="tab_rename_hint">Tab name</string>
+    <string name="tab_menu_rename">Rename</string>
+    <string name="tab_menu_move_left">Move left</string>
+    <string name="tab_menu_move_right">Move right</string>
+    <string name="tab_menu_delete">Delete</string>
     <string name="tab_add_cd">Add tab</string>
     <string name="tab_limit_reached">You can have up to %d custom tabs</string>
     <string name="tab_delete_title">Delete tab</string>

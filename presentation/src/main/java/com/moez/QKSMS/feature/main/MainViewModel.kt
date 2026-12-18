@@ -752,7 +752,7 @@ class MainViewModel @Inject constructor(
 // MainPage sealed class, since tabs coexist with whichever page is showing. Starred is excluded
 // here - it lists messages, not conversations, and is carried separately in MainState.
 private fun buildTabData(conversationRepo: ConversationRepository, prefs: Preferences): Map<Tab, RealmResults<Conversation>?> =
-    Tab.all(prefs.customTabs.get())
+    Tab.all(prefs.customTabs.get(), prefs.tabOrder.get())
         .filter { tab -> tab.category != null }
         .associateWith { tab ->
             conversationRepo.getConversationsByCategory(prefs.unreadAtTop.get(), requireNotNull(tab.category))
@@ -763,7 +763,7 @@ private fun buildTabUnreadCounts(
     messageRepo: MessageRepository,
     prefs: Preferences
 ): Map<Tab, Long> =
-    Tab.all(prefs.customTabs.get()).associateWith { tab ->
+    Tab.all(prefs.customTabs.get(), prefs.tabOrder.get()).associateWith { tab ->
         if (tab == Tab.STARRED) messageRepo.getUnreadStarredCount()
         else conversationRepo.getUnreadCountByCategory(requireNotNull(tab.category))
     }

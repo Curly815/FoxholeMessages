@@ -277,4 +277,7 @@ class Preferences @Inject constructor(
      * earlier build stays possible.
      */
     val customTabs = rxPrefs.getString("customTabs", "")
+
+    /** Comma-separated tab ids in the user's chosen order; empty means the default order */
+    val tabOrder = rxPrefs.getString("tabOrder", "")
 }
