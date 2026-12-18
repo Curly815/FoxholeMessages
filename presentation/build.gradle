@@ -29,7 +29,7 @@ android {
         minSdkVersion 24
         targetSdkVersion 36
         versionCode 2265
-        versionName '2.5.0'
+        versionName '2.5.1'
         setProperty("archivesBaseName", "FoxholeMessages-v${versionName}")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

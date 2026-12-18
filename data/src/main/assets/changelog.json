@@ -1,6 +1,13 @@
 [
   {
     "versionCode": 2265,
+    "versionName": "2.5.1",
+    "fixed": [
+      "The app opened on the Starred tab instead of Personal. It now starts on Personal every time"
+    ]
+  },
+  {
+    "versionCode": 2264,
     "versionName": "2.5.0",
     "added": [
       "Custom inbox tabs: tap the + at the right end of the tab bar to add your own tab with any name. Long-press a tab to rename it, move it left or right, or (for tabs you made) delete it. Move conversations into your tabs with Move to..., and future messages from that sender land there too. The tab order is remembered"

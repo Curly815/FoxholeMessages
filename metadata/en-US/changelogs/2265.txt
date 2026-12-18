@@ -1,3 +1,2 @@
-What's new in 2.5.0:
-- Added: custom inbox tabs. Tap + at the right end of the tab bar to add your own tab, then long-press any tab to rename it or move it left or right.
-- Move conversations into your tabs with Move to...; future messages from that sender follow.
+What's new in 2.5.1:
+- Fixed: the app opened on the Starred tab instead of Personal. It now always starts on Personal.

@@ -9,7 +9,7 @@ Categories:
   - Communication
   - Internet
 AntiFeatures: NonFreeNet
-CurrentVersion: "2.5.0"
+CurrentVersion: "2.5.1"
 CurrentVersionCode: 2265
 Description: |
   Foxhole Messages is an open source replacement for the stock messaging app on Android.
