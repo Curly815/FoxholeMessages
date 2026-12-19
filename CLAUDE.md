@@ -1046,7 +1046,7 @@ draft can be discarded.
 ## v2.x — Play Store release, obfuscation, and the traps found along the way
 
 The app is live on Google Play as of the 2.x line. Current shipped
-version is **`versionCode 2265` / `versionName '2.5.1'`**. (2.3.1 was
+version is **`versionCode 2266` / `versionName '2.5.2'`**. (2.3.1 was
 split across two versionCodes: the public GitHub release `v2.3.1`
 carries 2259, and 2260 is the same tree with `minSdk` raised, built as a
 draft for Play — see the minSdk note under Play Console notes.)
@@ -1517,7 +1517,7 @@ Device-verified. Roadmap item 4, finally built.
   Starred); long-press a tab for Rename / Move left / Move right / Delete
   (Delete custom-only). Reordering is a menu, not drag-and-drop (dragging
   inside TabLayout is unreliable).
-- Limits: custom tabs have no per-tab notification settings (default on); a
+- Limits: a
   rule pointing at a custom id makes `MessageCategorizer` return UNCLASSIFIED
   for new mail (the thread override still wins for placement).
 
@@ -1527,6 +1527,14 @@ so the app opened on the last tab (Starred). Fixed (`firstLoad` -> select
 Personal). 2.5.0 was already approved on Play by the time the fix was ready
 (an attempt to swap it out of review came too late), so this went out as a
 normal patch release.
+
+**2.5.2 (versionCode 2266): per-tab notification settings.** Custom tabs get
+a row under Settings > Message Sorting > Notifications by category
+(`customTabNotifications` container, filled by `MessageSortingController` on
+every attach from `CustomTabs.parse(prefs.customTabs)`), opening the same
+`CategoryNotificationActivity` with the tab id as the category. Deleting a tab
+also `delete()`s its four `fh_*_<id>` prefs. Vibration/ringtone are still
+unwired for every category, built-in or custom.
 
 ### Known gaps / open items
 

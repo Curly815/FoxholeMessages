@@ -1,5 +1,12 @@
 [
   {
+    "versionCode": 2266,
+    "versionName": "2.5.2",
+    "added": [
+      "Your custom inbox tabs now appear under Settings > Message Sorting > Notifications by category, so each one can have its own notification and preview settings. Deleting a tab removes its row and its saved settings"
+    ]
+  },
+  {
     "versionCode": 2265,
     "versionName": "2.5.1",
     "fixed": [
