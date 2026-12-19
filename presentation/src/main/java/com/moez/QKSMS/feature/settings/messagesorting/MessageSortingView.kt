@@ -26,6 +26,7 @@ interface MessageSortingView : QkViewContract<MessageSortingState> {
 
     fun preferenceClicks(): Observable<PreferenceView>
     fun confirmSortExistingIntent(): Observable<*>
+    fun customTabClicks(): Observable<String>
     fun otpRetentionSelected(): Observable<Int>
 
     fun showSenderRules()

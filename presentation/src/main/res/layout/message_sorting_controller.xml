@@ -47,6 +47,13 @@
             app:icon="@drawable/ic_notifications_black_24dp"
             app:title="@string/message_sorting_category_transactional" />
 
+        <!-- One row per user-created inbox tab, filled in by MessageSortingController -->
+        <LinearLayout
+            android:id="@+id/customTabNotifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
         <dev.octoshrimpy.quik.common.widget.PreferenceView
             android:id="@+id/otpRetention"
             android:layout_width="match_parent"

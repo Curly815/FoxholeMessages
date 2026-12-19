@@ -78,6 +78,10 @@ class MessageSortingPresenter @Inject constructor(
                 }
             }
 
+        view.customTabClicks()
+            .autoDisposable(view.scope())
+            .subscribe { tabId -> navigator.showCategoryNotificationSettings(tabId) }
+
         view.confirmSortExistingIntent()
             .autoDisposable(view.scope())
             .subscribe { ClassifyExistingMessagesWorker.trigger(context) }
