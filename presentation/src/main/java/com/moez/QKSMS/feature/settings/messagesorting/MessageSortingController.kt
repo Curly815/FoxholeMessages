@@ -33,6 +33,10 @@ import dev.octoshrimpy.quik.databinding.MessageSortingControllerBinding
 import dev.octoshrimpy.quik.feature.settings.messagesorting.senders.SenderRulesController
 import dev.octoshrimpy.quik.feature.settings.messagesorting.senders.TrustedSendersController
 import dev.octoshrimpy.quik.injection.appComponent
+import dev.octoshrimpy.quik.util.CustomTabs
+import dev.octoshrimpy.quik.util.Preferences
+import com.uber.autodispose.android.lifecycle.scope
+import com.uber.autodispose.autoDisposable
 import io.reactivex.Observable
 import io.reactivex.subjects.PublishSubject
 import io.reactivex.subjects.Subject
@@ -44,8 +48,10 @@ class MessageSortingController :
 
     @Inject override lateinit var presenter: MessageSortingPresenter
     @Inject lateinit var otpRetentionDialog: QkDialog
+    @Inject lateinit var prefs: Preferences
 
     private val confirmSortExistingSubject: Subject<Unit> = PublishSubject.create()
+    private val customTabClicksSubject: Subject<String> = PublishSubject.create()
 
     init {
         appComponent.inject(this)
@@ -64,6 +70,23 @@ class MessageSortingController :
         presenter.bindIntents(this)
         setTitle(R.string.message_sorting_title)
         showBackButton(true)
+        showCustomTabRows()
+    }
+
+    /**
+     * One notification-settings row per custom inbox tab. Rebuilt on every attach, so tabs that
+     * were added, renamed or deleted since the screen was last shown are reflected.
+     */
+    private fun showCustomTabRows() {
+        val container = binding.customTabNotifications
+        container.removeAllViews()
+        CustomTabs.parse(prefs.customTabs.get()).forEach { tab ->
+            val row = LayoutInflater.from(container.context)
+                .inflate(R.layout.message_sorting_custom_tab_row, container, false) as PreferenceView
+            row.title = tab.name
+            row.clicks().autoDisposable(scope()).subscribe { customTabClicksSubject.onNext(tab.id) }
+            container.addView(row)
+        }
     }
 
     override fun render(state: MessageSortingState) {
@@ -80,6 +103,8 @@ class MessageSortingController :
             .let { Observable.merge(it) }
 
     override fun confirmSortExistingIntent(): Observable<*> = confirmSortExistingSubject
+
+    override fun customTabClicks(): Observable<String> = customTabClicksSubject
 
     override fun otpRetentionSelected(): Observable<Int> = otpRetentionDialog.adapter.menuItemClicks
 

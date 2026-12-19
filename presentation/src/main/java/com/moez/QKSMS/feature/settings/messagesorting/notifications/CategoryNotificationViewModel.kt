@@ -26,6 +26,7 @@ import com.uber.autodispose.autoDisposable
 import dev.octoshrimpy.quik.R
 import dev.octoshrimpy.quik.classifier.Category
 import dev.octoshrimpy.quik.common.base.QkViewModel
+import dev.octoshrimpy.quik.util.CustomTabs
 import dev.octoshrimpy.quik.util.Preferences
 import io.reactivex.rxkotlin.plusAssign
 import javax.inject.Inject
@@ -36,7 +37,7 @@ class CategoryNotificationViewModel @Inject constructor(
     private val context: Context,
     private val prefs: Preferences
 ) : QkViewModel<CategoryNotificationView, CategoryNotificationState>(
-    CategoryNotificationState(category = category, categoryTitle = categoryTitle(context, category))
+    CategoryNotificationState(category = category, categoryTitle = categoryTitle(context, category, prefs))
 ) {
 
     private val notifications = prefs.categoryNotifications(category)
@@ -86,11 +87,12 @@ class CategoryNotificationViewModel @Inject constructor(
     }
 
     companion object {
-        fun categoryTitle(context: Context, category: String): String = when (category) {
+        fun categoryTitle(context: Context, category: String, prefs: Preferences): String = when (category) {
             Category.PERSONAL.name -> context.getString(R.string.message_sorting_category_personal)
             Category.PROMOTIONAL.name -> context.getString(R.string.message_sorting_category_promotional)
             Category.TRANSACTIONAL.name -> context.getString(R.string.message_sorting_category_transactional)
-            else -> context.getString(R.string.message_sorting_category_unclassified)
+            else -> CustomTabs.parse(prefs.customTabs.get()).firstOrNull { it.id == category }?.name
+                ?: context.getString(R.string.message_sorting_category_unclassified)
         }
     }
 

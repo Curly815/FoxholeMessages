@@ -630,6 +630,11 @@ class MainViewModel @Inject constructor(
             .subscribe { tabId ->
                 conversationRepo.clearCategoryOverride(tabId)
                 senderCategoryRuleRepo.removeRulesForCategory(tabId)
+                // Its per-category notification choices go too, so nothing is left behind
+                prefs.categoryNotifications(tabId).delete()
+                prefs.categoryPreviews(tabId).delete()
+                prefs.categoryVibration(tabId).delete()
+                prefs.categoryRingtone(tabId).delete()
                 val remaining = CustomTabs.remove(CustomTabs.parse(prefs.customTabs.get()), tabId)
                 prefs.customTabs.set(CustomTabs.serialize(remaining))
             }
