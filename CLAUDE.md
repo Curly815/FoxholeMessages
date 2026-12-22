@@ -1510,8 +1510,10 @@ Device-verified. Roadmap item 4, finally built.
 - Pages are dynamic: `MainActivity.applyTabs` reuses pages for surviving tabs.
   Selection and swipes are bridged through `selectionSubject`
   (BehaviorSubject) / `swipeSubject` because the old fixed `Observable.merge`
-  can't grow; new adapters' replayed initial selection is `skip(1)`ed so it
-  can't wipe a selection made in another tab. `ConversationsPagerAdapter`
+  can't grow; do NOT `skip(1)` a page adapter's `selectionChanges`: it is a
+  `BehaviorSubject.create()` with no initial value, so skipping swallows the
+  first real long-press in that tab (2.5.0-2.5.2 bug: first hold in each tab
+  selected the row but the toolbar menu didn't appear; fixed in 2.5.3). `ConversationsPagerAdapter`
   must detach its old `ItemTouchHelper` on rebind or swipes fire twice.
 - UI: a + button pinned to the far right of the strip (not directly after
   Starred); long-press a tab for Rename / Move left / Move right / Delete

@@ -161,10 +161,10 @@ class MainActivity : QkThemedActivity(), MainView {
         else ConversationsPagerAdapter.TabPage.Conversations(
             tab, conversationsAdapterProvider.get(), itemTouchCallbackProvider.get()
         ).also { page ->
-            // skip(1): the adapter's selection subject replays its initial empty value, which
-            // would otherwise wipe out a selection made in another tab
+            // No skip(1) here: the adapter's selection subject starts empty (no replayed initial
+            // value), so skipping would swallow the user's first long-press in this tab
             pageSubscriptions[tab.id] = CompositeDisposable(
-                page.conversationsAdapter.selectionChanges.skip(1).subscribe(selectionSubject::onNext),
+                page.conversationsAdapter.selectionChanges.subscribe(selectionSubject::onNext),
                 page.touchCallback.swipes.subscribe(swipeSubject::onNext)
             )
         }
