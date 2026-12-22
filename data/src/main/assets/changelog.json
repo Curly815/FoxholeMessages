@@ -1,5 +1,12 @@
 [
   {
+    "versionCode": 2267,
+    "versionName": "2.5.3",
+    "fixed": [
+      "The first time you held a conversation in a tab, the top menu (pin, archive, Move to...) sometimes didn't appear until you tried again"
+    ]
+  },
+  {
     "versionCode": 2266,
     "versionName": "2.5.2",
     "added": [

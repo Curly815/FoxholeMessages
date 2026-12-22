@@ -1,0 +1,2 @@
+What's new in 2.5.3:
+- Fixed: the first time you held a conversation in a tab, the top menu (pin, archive, Move to...) sometimes didn't appear until you tried again.
